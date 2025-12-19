@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RFID Attendance Dashboard</title>
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f6f8;
+      margin: 0;
+      padding: 20px;
+    }
+    h1 {
+      text-align: center;
+      color: #333;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      margin-top: 20px;
+    }
+    th, td {
+      padding: 12px;
+      text-align: center;
+      border-bottom: 1px solid #ddd;
+    }
+    th {
+      background-color: #1976d2;
+      color: white;
+    }
+    tr:hover {
+      background-color: #f1f1f1;
+    }
+    .status-in {
+      color: green;
+      font-weight: bold;
+    }
+    .status-out {
+      color: red;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+<h1>ESP32 RFID Attendance Dashboard</h1>
+
+<table>
+  <thead>
+    <tr>
+      <th>#</th>
+      <th>RFID UID</th>
+      <th>Name</th>
+      <th>Date</th>
+      <th>Time</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody id="attendanceTable"></tbody>
+</table>
+
+<script>
+  // 🔹 Firebase Configuration (REPLACE WITH YOUR OWN)
+  var firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    databaseURL: "YOUR_DATABASE_URL"
+  };
+
+  // Initialize Firebase
+  firebase.initializeApp(firebaseConfig);
+  var database = firebase.database();
+
+  var table = document.getElementById('attendanceTable');
+  var count = 1;
+
+  // 🔹 Fetch Attendance Logs in Real-Time
+  database.ref('Attendance').on('child_added', function(snapshot) {
+    var data = snapshot.val();
+
+    var row = document.createElement('tr');
+
+    row.innerHTML = `
+      <td>${count++}</td>
+      <td>${data.uid}</td>
+      <td>${data.name}</td>
+      <td>${data.date || 'N/A'}</td>
+      <td>${data.timestamp}</td>
+      <td class="${data.status === 'Check-In' ? 'status-in' : 'status-out'}">${data.status}</td>
+    `;
+
+    table.prepend(row); // newest on top
+  });
+</script>
+
+</body>
+</html>
