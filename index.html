@@ -5,158 +5,69 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RFID Attendance Dashboard</title>
 <style>
-body{font-family:Arial,sans-serif;margin:0;padding:0;background:#f0f2f5;}
-header{background:#333;color:#fff;text-align:center;padding:15px 0;font-size:1.5em;}
-table{width:100%;border-collapse:collapse;margin:10px 0;background:#fff;}
-th,td{padding:10px;border:1px solid #ddd;text-align:center;}
-th{background:#008cba;color:#fff;}
+  body { font-family: Arial, sans-serif; margin:0; padding:0; background:#f9f9f9; }
+  header { background:#333; color:#fff; padding:15px; text-align:center; font-size:1.5em; }
+  table { width:90%; margin:20px auto; border-collapse: collapse; }
+  th, td { border:1px solid #ccc; padding:8px; text-align:center; }
+  th { background:#333; color:#fff; }
+  tr:nth-child(even) { background:#eee; }
+  .status-Logged\ In { color: green; font-weight:bold; }
+  .status-Logged\ Out { color: red; font-weight:bold; }
 </style>
 </head>
 <body>
 
 <header>RFID Attendance Dashboard</header>
+
 <table id="attendanceTable">
-<thead><tr><th>UID</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th></tr></thead>
-<tbody></tbody>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Name</th>
+      <th>Date</th>
+      <th>Time</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
 </table>
 
+<!-- Firebase SDK -->
 <script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-database-compat.js"></script>
 
 <script>
-const firebaseConfig = {
-  databaseURL:"https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
-};
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
+  // ---------------- Firebase Setup ----------------
+  const firebaseConfig = {
+    databaseURL: "https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
 
-const tbody = document.querySelector("#attendanceTable tbody");
+  // ---------------- Fetch & Render ----------------
+  function fetchLogs() {
+    db.ref("Attendance").once("value").then(snapshot => {
+      const tbody = document.querySelector("#attendanceTable tbody");
+      tbody.innerHTML = "";
+      snapshot.forEach(child => {
+        const data = child.val();
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${child.key}</td>
+          <td>${data.name || "New User"}</td>
+          <td>${data.date || ""}</td>
+          <td>${data.time || ""}</td>
+          <td class="status-${data.status}">${data.status || ""}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }).catch(err => console.error(err));
+  }
 
-// Real-time update
-db.ref("Attendance").on("child_added", snapshot=>{
-  const data = snapshot.val();
-  const tr = document.createElement("tr");
-  tr.innerHTML = `
-    <td>${data.uid||snapshot.key}</td>
-    <td>${data.name||"New User"}</td>
-    <td>${data.date||new Date().toLocaleDateString()}</td>
-    <td>${data.time||""}</td>
-    <td>${data.status||""}</td>
-  `;
-  tbody.prepend(tr);
-});
-
-// Refresh all logs if needed
-db.ref("Attendance").on("child_changed", ()=>location.reload());
-db.ref("Attendance").on("child_removed", ()=>location.reload());
+  // ---------------- Auto-refresh ----------------
+  fetchLogs();
+  setInterval(fetchLogs, 3000); // every 3 seconds
 </script>
-</body>
-</html>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RFID Attendance Dashboard</title>
-<style>
-body{font-family:Arial,sans-serif;margin:0;padding:0;background:#f0f2f5;}
-header{background:#333;color:#fff;text-align:center;padding:15px 0;font-size:1.5em;}
-table{width:100%;border-collapse:collapse;margin:10px 0;background:#fff;}
-th,td{padding:10px;border:1px solid #ddd;text-align:center;}
-th{background:#008cba;color:#fff;}
-</style>
-</head>
-<body>
 
-<header>RFID Attendance Dashboard</header>
-<table id="attendanceTable">
-<thead><tr><th>UID</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th></tr></thead>
-<tbody></tbody>
-</table>
-
-<script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-database-compat.js"></script>
-
-<script>
-const firebaseConfig = {
-  databaseURL:"https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
-};
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
-
-const tbody = document.querySelector("#attendanceTable tbody");
-
-// Real-time update
-db.ref("Attendance").on("child_added", snapshot=>{
-  const data = snapshot.val();
-  const tr = document.createElement("tr");
-  tr.innerHTML = `
-    <td>${data.uid||snapshot.key}</td>
-    <td>${data.name||"New User"}</td>
-    <td>${data.date||new Date().toLocaleDateString()}</td>
-    <td>${data.time||""}</td>
-    <td>${data.status||""}</td>
-  `;
-  tbody.prepend(tr);
-});
-
-// Refresh all logs if needed
-db.ref("Attendance").on("child_changed", ()=>location.reload());
-db.ref("Attendance").on("child_removed", ()=>location.reload());
-</script>
-</body>
-</html>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RFID Attendance Dashboard</title>
-<style>
-body{font-family:Arial,sans-serif;margin:0;padding:0;background:#f0f2f5;}
-header{background:#333;color:#fff;text-align:center;padding:15px 0;font-size:1.5em;}
-table{width:100%;border-collapse:collapse;margin:10px 0;background:#fff;}
-th,td{padding:10px;border:1px solid #ddd;text-align:center;}
-th{background:#008cba;color:#fff;}
-</style>
-</head>
-<body>
-
-<header>RFID Attendance Dashboard</header>
-<table id="attendanceTable">
-<thead><tr><th>UID</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th></tr></thead>
-<tbody></tbody>
-</table>
-
-<script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-database-compat.js"></script>
-
-<script>
-const firebaseConfig = {
-  databaseURL:"https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
-};
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
-
-const tbody = document.querySelector("#attendanceTable tbody");
-
-// Real-time update
-db.ref("Attendance").on("child_added", snapshot=>{
-  const data = snapshot.val();
-  const tr = document.createElement("tr");
-  tr.innerHTML = `
-    <td>${data.uid||snapshot.key}</td>
-    <td>${data.name||"New User"}</td>
-    <td>${data.date||new Date().toLocaleDateString()}</td>
-    <td>${data.time||""}</td>
-    <td>${data.status||""}</td>
-  `;
-  tbody.prepend(tr);
-});
-
-// Refresh all logs if needed
-db.ref("Attendance").on("child_changed", ()=>location.reload());
-db.ref("Attendance").on("child_removed", ()=>location.reload());
-</script>
 </body>
 </html>
