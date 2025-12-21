@@ -9,21 +9,29 @@
 body { font-family:'Roboto', sans-serif; background:#f4f7f8; padding:20px; }
 h1 { text-align:center; color:#333; }
 button { margin:5px; padding:8px 12px; cursor:pointer; border:none; background:#4CAF50; color:white; }
+button.edit { background:#2196F3; }
+button.delete { background:#f44336; }
 table { width:100%; border-collapse: collapse; margin-top:20px; background:#fff; box-shadow:0 2px 5px rgba(0,0,0,0.1);}
 th, td { padding:12px 15px; border-bottom:1px solid #ddd; text-align:left; }
 th { background:#4CAF50; color:white; }
 tr:hover { background:#f1f1f1; }
 .status-LoggedIn { color: green; font-weight:bold; }
 .status-LoggedOut { color: red; font-weight:bold; }
+@media (max-width:600px){
+  table, thead, tbody, th, td, tr { display:block; }
+  th { text-align:right; }
+  td { text-align:right; padding-left:50%; position:relative; }
+  td::before { content: attr(data-label); position:absolute; left:0; width:50%; padding-left:15px; font-weight:bold; text-align:left; }
+}
 </style>
 </head>
 <body>
 <h1>RFID Attendance Dashboard</h1>
 
 <div>
-  <button onclick="showReport('daily')">Daily Report</button>
-  <button onclick="showReport('weekly')">Weekly Report</button>
-  <button onclick="showReport('monthly')">Monthly Report</button>
+  <button onclick="showReport('daily')">Daily</button>
+  <button onclick="showReport('weekly')">Weekly</button>
+  <button onclick="showReport('monthly')">Monthly</button>
   <button onclick="showReport('all')">All Logs</button>
 </div>
 
@@ -35,49 +43,106 @@ tr:hover { background:#f1f1f1; }
       <th>Date</th>
       <th>Time</th>
       <th>Status</th>
+      <th>Actions</th>
     </tr>
   </thead>
   <tbody id="attendanceBody">
-    <tr><td colspan="5">Loading...</td></tr>
+    <tr><td colspan="6">Loading...</td></tr>
   </tbody>
 </table>
 
+<!-- Firebase SDK -->
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script>
+// ===== Firebase config =====
 const firebaseConfig = {
   databaseURL: "https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
-let allLogs = {};
-
 const tableBody = document.getElementById('attendanceBody');
 
+let allLogs = {};
+
+// ===== Helper: convert 24h to 12h =====
+function formatTime12h(time24){
+  const [h, m, s] = time24.split(':');
+  const hour = parseInt(h);
+  const ampm = hour >= 12 ? 'PM' : 'AM';
+  const hour12 = hour % 12 || 12;
+  return `${hour12.toString().padStart(2,'0')}:${m}:${s} ${ampm}`;
+}
+
+// ===== Render table =====
+function renderTable(data){
+  tableBody.innerHTML = "";
+  if(!data){ tableBody.innerHTML='<tr><td colspan="6">No records found.</td></tr>'; return; }
+  
+  Object.entries(data)
+    .sort((a,b)=> new Date(b[1].date+'T'+b[1].time) - new Date(a[1].date+'T'+a[1].time))
+    .forEach(([key, rec])=>{
+      const tr = document.createElement('tr');
+      const fields = ['uid','name','date','time','status'];
+      fields.forEach(f=>{
+        const td = document.createElement('td');
+        td.setAttribute('data-label', f.charAt(0).toUpperCase() + f.slice(1));
+        td.textContent = f==='time' ? formatTime12h(rec[f]) : (rec[f] || '-');
+        if(f==='status') td.className = 'status-'+rec[f].replace(' ','');
+        tr.appendChild(td);
+      });
+
+      // Actions
+      const actionTd = document.createElement('td');
+
+      const editBtn = document.createElement('button');
+      editBtn.textContent = 'Edit';
+      editBtn.className = 'edit';
+      editBtn.onclick = ()=> editLog(key, rec);
+      actionTd.appendChild(editBtn);
+
+      const deleteBtn = document.createElement('button');
+      deleteBtn.textContent = 'Delete';
+      deleteBtn.className = 'delete';
+      deleteBtn.onclick = ()=> deleteLog(key);
+      actionTd.appendChild(deleteBtn);
+
+      tr.appendChild(actionTd);
+      tableBody.appendChild(tr);
+    });
+}
+
+// ===== Fetch logs =====
 function fetchLogs(){
   db.ref("/Attendance").once("value").then(snapshot=>{
     allLogs = snapshot.val() || {};
     renderTable(allLogs);
   });
 }
+fetchLogs();
+setInterval(fetchLogs, 10000);
 
-// ===== Render table =====
-function renderTable(data){
-  tableBody.innerHTML = "";
-  if(!data){ tableBody.innerHTML='<tr><td colspan="5">No records found.</td></tr>'; return; }
-  Object.values(data).forEach(rec=>{
-    const tr = document.createElement('tr');
-    ['uid','name','date','time','status'].forEach(f=>{
-      const td = document.createElement('td');
-      td.textContent = rec[f] || '-';
-      if(f=='status') td.className = 'status-'+rec[f].replace(' ','');
-      tr.appendChild(td);
-    });
-    tableBody.appendChild(tr);
-  });
+// ===== Delete log =====
+function deleteLog(key){
+  if(confirm("Are you sure to delete this log?")){
+    db.ref("/Attendance/"+key).remove()
+      .then(()=> alert("Deleted successfully"))
+      .catch(err=> alert("Delete failed: "+err));
+  }
 }
 
-// ===== Reports =====
+// ===== Edit log =====
+function editLog(key, rec){
+  const newName = prompt("Edit Name:", rec.name);
+  const newStatus = prompt("Edit Status (Logged In / Logged Out):", rec.status);
+  if(newName && newStatus){
+    db.ref("/Attendance/"+key).update({name:newName,status:newStatus})
+      .then(()=> alert("Updated successfully"))
+      .catch(err=> alert("Update failed: "+err));
+  }
+}
+
+// ===== Filter Reports =====
 function showReport(type){
   const now = new Date();
   const filtered = {};
@@ -92,13 +157,10 @@ function showReport(type){
     } else if(type==='monthly'){
       if(recDate.getMonth() === now.getMonth() && recDate.getFullYear() === now.getFullYear())
         filtered[key]=rec;
-    } else { filtered[key]=rec; } // all
+    } else { filtered[key]=rec; }
   });
   renderTable(filtered);
 }
-
-fetchLogs();
-setInterval(fetchLogs, 10000);
 </script>
 </body>
 </html>
