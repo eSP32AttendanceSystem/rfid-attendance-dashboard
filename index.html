@@ -2,50 +2,39 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RFID Attendance System - Admin</title>
+    <title>RFID Attendance Admin</title>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
     <style>
-        body { font-family: 'Segoe UI', Tahoma, sans-serif; background:#f0f2f5; margin:0; padding:20px; }
-        .container { max-width: 1100px; margin: auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
-        header { text-align: center; border-bottom: 2px solid #eee; margin-bottom: 20px; padding-bottom: 10px; }
-        
-        /* Filter Bar */
-        .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 10px; flex-wrap: wrap; }
-        .filters button { padding: 10px 15px; border: none; border-radius: 6px; cursor: pointer; background: #34495e; color: white; transition: 0.3s; }
-        .filters button.active { background: #3498db; }
-        .admin-tools button { padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; }
-        .btn-delete-all { background: #e74c3c; color: white; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f6; padding: 20px; }
+        .container { max-width: 1000px; margin: auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .nav-bar { display: flex; justify-content: space-between; margin-bottom: 20px; }
+        .btn { padding: 8px 15px; border: none; cursor: pointer; border-radius: 4px; font-weight: bold; }
+        .btn-report { background: #34495e; color: white; margin-right: 5px; }
+        .btn-report.active { background: #3498db; }
         .btn-manage { background: #f1c40f; color: black; }
-
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
-        th { background: #f8f9fa; color: #333; }
-        .status-in { color: #27ae60; font-weight: bold; }
-        .status-out { color: #e67e22; font-weight: bold; }
-        .delete-btn { color: #e74c3c; cursor: pointer; font-weight: bold; border: none; background: none; display: none; }
-        .manage-mode .delete-btn { display: inline; }
+        .btn-danger { background: #e74c3c; color: white; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px; text-align: center; border-bottom: 1px solid #ddd; }
+        .del-col { display: none; } /* Hidden by default */
+        .manage-mode .del-col { display: table-cell; }
     </style>
 </head>
-<body>
+<body id="mainBody">
 
 <div class="container">
-    <header>
-        <h1>RFID Attendance Dashboard</h1>
-        <p id="report-title">All-Time Records</p>
-    </header>
-
-    <div class="toolbar">
-        <div class="filters">
-            <button onclick="setFilter('all', this)" class="active">All Logs</button>
-            <button onclick="setFilter('daily', this)">Daily Report</button>
-            <button onclick="setFilter('weekly', this)">Weekly Report</button>
-            <button onclick="setFilter('monthly', this)">Monthly Report</button>
+    <h2>Attendance Reports</h2>
+    
+    <div class="nav-bar">
+        <div>
+            <button class="btn btn-report active" onclick="filterData('all', this)">All</button>
+            <button class="btn btn-report" onclick="filterData('daily', this)">Daily</button>
+            <button class="btn btn-report" onclick="filterData('weekly', this)">Weekly</button>
+            <button class="btn btn-report" onclick="filterData('monthly', this)">Monthly</button>
         </div>
-        <div class="admin-tools">
-            <button class="btn-manage" onclick="toggleManageMode()">Toggle Manage Logs</button>
-            <button class="btn-delete-all" onclick="deleteAllLogs()">Clear Database</button>
+        <div>
+            <button class="btn btn-manage" onclick="toggleManage()">Manage Logs</button>
+            <button class="btn btn-danger" onclick="clearAll()">Clear All</button>
         </div>
     </div>
 
@@ -53,15 +42,12 @@
         <thead>
             <tr>
                 <th>Name</th>
-                <th>UID</th>
-                <th>Time Scanned</th>
+                <th>Time</th>
                 <th>Status</th>
-                <th class="delete-column" style="display:none;">Action</th>
+                <th class="del-col">Action</th>
             </tr>
         </thead>
-        <tbody id="log-table-body">
-            <tr><td colspan="5">Connecting to database...</td></tr>
-        </tbody>
+        <tbody></tbody>
     </table>
 </div>
 
@@ -69,79 +55,56 @@
     const firebaseConfig = { databaseURL: "https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app" };
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
-    
     let currentFilter = 'all';
-    let isManageMode = false;
 
-    function setFilter(filter, btn) {
-        currentFilter = filter;
-        document.querySelectorAll('.filters button').forEach(b => b.classList.remove('active'));
+    function toggleManage() {
+        document.getElementById('mainBody').classList.toggle('manage-mode');
+    }
+
+    function filterData(type, btn) {
+        currentFilter = type;
+        document.querySelectorAll('.btn-report').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-        document.getElementById('report-title').innerText = filter.toUpperCase() + " REPORT";
-        fetchLogs();
+        loadData();
     }
 
-    function toggleManageMode() {
-        isManageMode = !isManageMode;
-        document.body.classList.toggle('manage-mode');
-        document.querySelector('.delete-column').style.display = isManageMode ? 'table-cell' : 'none';
-        fetchLogs();
-    }
-
-    function fetchLogs() {
-        db.ref("Attendance").on("value", (snapshot) => {
-            const tbody = document.getElementById("log-table-body");
+    function loadData() {
+        db.ref("Attendance").on("value", (snap) => {
+            const tbody = document.querySelector("#attendanceTable tbody");
             tbody.innerHTML = "";
-            if (!snapshot.exists()) {
-                tbody.innerHTML = "<tr><td colspan='5'>No records found.</td></tr>";
-                return;
-            }
+            const now = Math.floor(Date.now() / 1000);
 
-            let logs = [];
-            const now = new Date();
-
-            snapshot.forEach((child) => {
+            snap.forEach((child) => {
                 const data = child.val();
-                const logId = child.key;
-                const logDate = new Date(); // Using current date since logs don't have separate Date objects yet
-
-                // Filtering Logic
+                const ts = data.timestamp || 0;
                 let show = true;
-                if (currentFilter === 'daily' && logDate.toDateString() !== now.toDateString()) show = false;
-                // Simple Weekly logic (last 7 days)
-                if (currentFilter === 'weekly' && (now - logDate) > (7 * 24 * 60 * 60 * 1000)) show = false;
-                if (currentFilter === 'monthly' && logDate.getMonth() !== now.getMonth()) show = false;
 
-                if (show) {
+                if(currentFilter === 'daily' && (now - ts) > 86400) show = false;
+                if(currentFilter === 'weekly' && (now - ts) > 604800) show = false;
+                if(currentFilter === 'monthly' && (now - ts) > 2592000) show = false;
+
+                if(show) {
                     const row = `<tr>
                         <td>${data.name}</td>
-                        <td>${data.uid}</td>
                         <td>${data.time}</td>
-                        <td class="${data.status === 'Logged In' ? 'status-in' : 'status-out'}">${data.status}</td>
-                        <td class="delete-column" style="display:${isManageMode ? 'table-cell' : 'none'}">
-                            <button class="delete-btn" onclick="deleteSingleLog('${logId}')">Delete</button>
-                        </td>
+                        <td>${data.status}</td>
+                        <td class="del-col"><button onclick="deleteLog('${child.key}')">Delete</button></td>
                     </tr>`;
-                    logs.push(row);
+                    tbody.insertAdjacentHTML('afterbegin', row);
                 }
             });
-            tbody.innerHTML = logs.reverse().join("");
         });
     }
 
-    function deleteSingleLog(id) {
-        if(confirm("Delete this specific log?")) {
-            db.ref("Attendance").child(id).remove();
-        }
+    function deleteLog(id) {
+        if(confirm("Delete this log?")) db.ref("Attendance").child(id).remove();
     }
 
-    function deleteAllLogs() {
-        if(confirm("DANGER: This will wipe ALL logs from the database. Continue?")) {
-            db.ref("Attendance").remove();
-        }
+    function clearAll() {
+        if(confirm("Delete ALL logs?")) db.ref("Attendance").remove();
     }
 
-    window.onload = fetchLogs;
+    window.onload = loadData;
 </script>
 </body>
 </html>
