@@ -61,25 +61,18 @@
 
   let allLogs = [];
 
-  // -------------------- Fetch Logs --------------------
+  // -------------------- Fetch Logs with Auto Refresh --------------------
   function fetchLogs() {
     db.ref("Attendance").once("value").then(snapshot => {
       allLogs = [];
       snapshot.forEach(child => {
         const data = child.val();
-        // If your timestamp is HH:MM:SS or "YYYY-MM-DD HH:MM:SS", split appropriately
-        let date = '', time = '';
-        if(data.timestamp){
-          const parts = data.timestamp.split(' ');
-          date = parts[0];
-          time = parts[1] || '';
-        }
         allLogs.push({
           id: child.key,
           name: data.name,
-          date: date,
-          time: time,
-          status: data.status
+          date: data.date || '',
+          time: data.time || '',
+          status: data.status || ''
         });
       });
       renderDashboard();
@@ -87,10 +80,8 @@
       renderReport(allLogs);
     });
   }
-
-  // Auto-refresh every 5 seconds
-  setInterval(fetchLogs, 5000);
   fetchLogs();
+  setInterval(fetchLogs, 5000); // auto refresh every 5s
 
   // -------------------- Sections --------------------
   function showSection(section) {
@@ -98,9 +89,9 @@
     document.getElementById('manage-section').classList.add('hidden');
     document.getElementById('reports-section').classList.add('hidden');
 
-    if(section === 'dashboard') document.getElementById('dashboard-section').classList.remove('hidden');
-    if(section === 'manage') document.getElementById('manage-section').classList.remove('hidden');
-    if(section === 'reports') document.getElementById('reports-section').classList.remove('hidden');
+    if(section==='dashboard') document.getElementById('dashboard-section').classList.remove('hidden');
+    if(section==='manage') document.getElementById('manage-section').classList.remove('hidden');
+    if(section==='reports') document.getElementById('reports-section').classList.remove('hidden');
   }
 
   // -------------------- Dashboard --------------------
@@ -132,8 +123,8 @@
         <td>${log.time}</td>
         <td>
           <select id="status-${log.id}">
-            <option value="Check-In" ${log.status === 'Check-In' ? 'selected' : ''}>Check-In</option>
-            <option value="Check-Out" ${log.status === 'Check-Out' ? 'selected' : ''}>Check-Out</option>
+            <option value="Logged In" ${log.status==='Logged In'?'selected':''}>Logged In</option>
+            <option value="Logged Out" ${log.status==='Logged Out'?'selected':''}>Logged Out</option>
           </select>
         </td>
         <td>
@@ -154,17 +145,17 @@
   }
 
   function deleteLog(id) {
-    if(confirm('Are you sure you want to delete this log?')) {
+    if(confirm('Are you sure you want to delete this log?')){
       db.ref(`Attendance/${id}`).remove();
       alert('Log deleted!');
     }
   }
 
   // -------------------- Reports --------------------
-  function renderReport(logs) {
+  function renderReport(logs){
     const container = document.getElementById('report');
     let html = '<h2>Report</h2><table><tr><th>ID</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th></tr>';
-    logs.forEach(log => {
+    logs.forEach(log=>{
       html += `<tr>
         <td>${log.id}</td>
         <td>${log.name}</td>
@@ -177,32 +168,14 @@
     container.innerHTML = html;
   }
 
-  function filterReport(type) {
+  function filterReport(type){
     let filteredLogs = [];
-    if(type === 'daily'){
+    if(type==='daily'){
       const selectedDate = document.getElementById('report-date').value;
-      filteredLogs = allLogs.filter(log => log.date === selectedDate);
-    } else if(type === 'weekly'){
-      const week = document.getElementById('report-week').value; // format YYYY-W## 
-      filteredLogs = allLogs.filter(log => {
-        const logWeek = getWeek(log.date);
-        return logWeek === week;
-      });
-    } else if(type === 'monthly'){
-      const month = document.getElementById('report-month').value; // format YYYY-MM
-      filteredLogs = allLogs.filter(log => log.date.startsWith(month));
-    }
+      filteredLogs = allLogs.filter(log=>log.date===selectedDate);
+    } 
     renderReport(filteredLogs);
   }
-
-  function getWeek(dateString) {
-    const date = new Date(dateString);
-    const firstDayOfYear = new Date(date.getFullYear(),0,1);
-    const pastDaysOfYear = (date - firstDayOfYear) / 86400000;
-    const weekNumber = Math.ceil((pastDaysOfYear + firstDayOfYear.getDay() + 1) / 7);
-    return `${date.getFullYear()}-W${weekNumber.toString().padStart(2,'0')}`;
-  }
-
 </script>
 
 </body>
