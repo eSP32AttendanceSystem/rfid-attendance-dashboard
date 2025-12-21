@@ -31,7 +31,6 @@ button.action { padding:5px 10px; margin:2px; cursor:pointer; }
 <button onclick="showTab('reports')">Reports</button>
 </nav>
 
-<!-- Dashboard: Read-only Logs -->
 <div id="dashboard" class="content" style="display:block;">
 <h2>Dashboard</h2>
 <table id="dashboardTable">
@@ -42,7 +41,6 @@ button.action { padding:5px 10px; margin:2px; cursor:pointer; }
 </table>
 </div>
 
-<!-- Manage Logs: Edit/Delete -->
 <div id="manageLogs" class="content">
 <h2>Manage Logs</h2>
 <table id="manageTable">
@@ -53,7 +51,6 @@ button.action { padding:5px 10px; margin:2px; cursor:pointer; }
 </table>
 </div>
 
-<!-- Reports: Daily, Weekly, Monthly, Custom -->
 <div id="reports" class="content">
 <h2>Reports</h2>
 <div class="filters">
@@ -76,7 +73,6 @@ button.action { padding:5px 10px; margin:2px; cursor:pointer; }
 </table>
 </div>
 
-<!-- Firebase SDK -->
 <script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-database-compat.js"></script>
 
@@ -90,31 +86,23 @@ const db = firebase.database();
 
 let allLogs = [];
 
-// ---------------- Fetch Logs ----------------
-function fetchLogs() {
-  db.ref("Attendance").once("value")
-    .then(snapshot => {
-      allLogs = [];
-      snapshot.forEach(child => {
-        const data = child.val();
-        allLogs.push({
-          id: child.key,
-          name: data.name || "New User",
-          date: data.date || "",
-          time: data.time || "",
-          status: data.status || ""
-        });
-      });
-      renderDashboard();
-      renderManage();
-      renderReport(allLogs);
-    })
-    .catch(err => console.error("Firebase fetch error:", err));
-}
-
-// Auto-refresh every 5 seconds
-setInterval(fetchLogs, 5000);
-fetchLogs();
+// ---------------- Real-time Updates ----------------
+db.ref("Attendance").on("value", snapshot => {
+  allLogs = [];
+  snapshot.forEach(child => {
+    const data = child.val();
+    allLogs.push({
+      id: child.key,
+      name: data.name || "New User",
+      date: data.date || "",
+      time: data.time || "",
+      status: data.status || ""
+    });
+  });
+  renderDashboard();
+  renderManage();
+  renderReport(allLogs);
+});
 
 // ---------------- Tab Navigation ----------------
 function showTab(tabName){
@@ -233,6 +221,5 @@ function resetReport(){
   renderReport(allLogs);
 }
 </script>
-
 </body>
 </html>
