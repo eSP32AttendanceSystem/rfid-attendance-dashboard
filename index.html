@@ -1,63 +1,107 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RFID Attendance Dashboard</title>
-<style>
-body { font-family: Arial; background:#f4f4f4; margin:0; padding:0; }
-header { background:#333; color:#fff; text-align:center; padding:10px; }
-table { width:100%; border-collapse: collapse; margin:20px 0; }
-th, td { border:1px solid #ddd; padding:8px; text-align:center; }
-th { background:#333; color:#fff; }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RFID Attendance Dashboard</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background:#f4f7f6; margin:0; padding:0; }
+        header { background:#2c3e50; color:#fff; text-align:center; padding:20px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .container { padding: 20px; max-width: 1000px; margin: auto; }
+        .controls { margin-bottom: 20px; text-align: right; }
+        button { background: #e74c3c; color: white; border: none; padding: 10px 20px; cursor: pointer; border-radius: 4px; font-weight: bold; }
+        button:hover { background: #c0392b; }
+        table { width:100%; border-collapse: collapse; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+        th, td { border:1px solid #eee; padding:12px; text-align:center; }
+        th { background:#34495e; color:#fff; text-transform: uppercase; font-size: 14px; }
+        tr:nth-child(even) { background: #f9f9f9; }
+        .status-in { color: #27ae60; font-weight: bold; }
+        .status-out { color: #e67e22; font-weight: bold; }
+    </style>
 </head>
 <body>
 
 <header>
-<h1>RFID Attendance Dashboard</h1>
+    <h1>RFID Attendance Dashboard</h1>
 </header>
 
-<table id="attendanceTable">
-<thead>
-<tr>
-<th>ID</th>
-<th>Name</th>
-<th>Time</th>
-<th>Status</th>
-</tr>
-</thead>
-<tbody></tbody>
-</table>
+<div class="container">
+    <div class="controls">
+        <button onclick="clearLogs()">Clear All Logs</button>
+    </div>
+
+    <table id="attendanceTable">
+        <thead>
+            <tr>
+                <th>RFID Tag ID</th>
+                <th>Employee Name</th>
+                <th>Time Scanned</th>
+                <th>Current Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td colspan="4">Waiting for data...</td></tr>
+        </tbody>
+    </table>
+</div>
 
 <script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-database-compat.js"></script>
 
 <script>
+// Your Firebase Configuration
 const firebaseConfig = {
-  databaseURL: "https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
+    databaseURL: "https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
 };
+
+// Initialize Firebase
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
-function fetchAttendance(){
-  db.ref("Attendance").once("value").then(snapshot=>{
-    const tbody = document.querySelector("#attendanceTable tbody");
-    tbody.innerHTML = "";
-    snapshot.forEach(child=>{
-      const data = child.val();
-      tbody.innerHTML += `<tr>
-        <td>${child.key}</td>
-        <td>${data.name || "New User"}</td>
-        <td>${data.time || ""}</td>
-        <td>${data.status || ""}</td>
-      </tr>`;
-    });
-  });
-}
+// Reference to the table body
+const tbody = document.querySelector("#attendanceTable tbody");
 
-setInterval(fetchAttendance, 2000);
-fetchAttendance();
+// REAL-TIME LISTENER
+// This function triggers automatically whenever data changes in Firebase
+db.ref("Attendance").on("value", (snapshot) => {
+    tbody.innerHTML = ""; // Clear existing rows
+    
+    if (snapshot.exists()) {
+        const dataArray = [];
+        
+        // Convert snapshot to array to sort it
+        snapshot.forEach((child) => {
+            dataArray.push(child.val());
+        });
+
+        // Reverse to show newest scans at the top
+        dataArray.reverse().forEach((data) => {
+            const statusClass = data.status === "Logged In" ? "status-in" : "status-out";
+            
+            const row = `<tr>
+                <td><strong>${data.uid || "---"}</strong></td>
+                <td>${data.name || "New User"}</td>
+                <td>${data.time || "---"}</td>
+                <td class="${statusClass}">${data.status || "---"}</td>
+            </tr>`;
+            tbody.innerHTML += row;
+        });
+    } else {
+        tbody.innerHTML = "<tr><td colspan='4'>No attendance records found.</td></tr>";
+    }
+}, (error) => {
+    console.error("Firebase Error:", error);
+    tbody.innerHTML = `<tr><td colspan='4' style='color:red;'>Error loading data: ${error.message}</td></tr>`;
+});
+
+// Function to clear logs
+function clearLogs() {
+    if (confirm("Are you sure you want to delete all attendance history?")) {
+        db.ref("Attendance").remove()
+            .then(() => alert("Logs cleared successfully!"))
+            .catch((error) => alert("Failed to clear logs: " + error.message));
+    }
+}
 </script>
 
 </body>
