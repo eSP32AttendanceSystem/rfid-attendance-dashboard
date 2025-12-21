@@ -1,236 +1,227 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RFID Attendance Dashboard</title>
-<style>
-body { font-family: Arial, sans-serif; margin:0; padding:0; background:#f4f4f4; }
-header { background:#333; color:#fff; padding:10px 20px; text-align:center; }
-nav { display:flex; justify-content:center; background:#444; }
-nav button { padding:10px 20px; margin:5px; border:none; background:#555; color:#fff; cursor:pointer; }
-nav button.active { background:#008cba; }
-.content { display:none; padding:20px; }
-table { width:100%; border-collapse: collapse; margin-top:10px; }
-table, th, td { border:1px solid #ddd; }
-th, td { padding:8px; text-align:center; }
-th { background:#333; color:#fff; }
-button.action { padding:5px 10px; margin:2px; cursor:pointer; }
-.filters input, .filters button { margin:2px; padding:5px; }
-</style>
-</head>
-<body>
+#include <SPI.h>
+#include <MFRC522.h>
+#include <LiquidCrystal_I2C.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <NTPClient.h>
+#include <WiFiUdp.h>
+#include <Firebase_ESP_Client.h>
 
-<header>
-<h1>RFID Attendance Dashboard</h1>
-</header>
+// ===================== HARDWARE PINS =====================
+#define SS_PIN  5
+#define RST_PIN 4
 
-<nav>
-<button onclick="showTab('dashboard')" class="active">Dashboard</button>
-<button onclick="showTab('manageLogs')">Manage Logs</button>
-<button onclick="showTab('reports')">Reports</button>
-</nav>
+#define LCD_ADDRESS 0x27
+#define LCD_COLUMNS 16
+#define LCD_ROWS 2
 
-<!-- Dashboard: Read-only Logs -->
-<div id="dashboard" class="content" style="display:block;">
-<h2>Dashboard</h2>
-<table id="dashboardTable">
-<thead>
-<tr><th>ID</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th></tr>
-</thead>
-<tbody></tbody>
-</table>
-</div>
+// ===================== WIFI & FIREBASE =====================
+#define WIFI_SSID     "MAJEANILY"
+#define WIFI_PASSWORD "MA_JEANILY137"
 
-<!-- Manage Logs: Edit/Delete -->
-<div id="manageLogs" class="content">
-<h2>Manage Logs</h2>
-<table id="manageTable">
-<thead>
-<tr><th>ID</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th><th>Actions</th></tr>
-</thead>
-<tbody></tbody>
-</table>
-</div>
+#define FIREBASE_DB_URL "https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
+#define DATABASE_SECRET "4ctL5dXQCCWRyz1yzra1aAHYhcVz1rxmkZ0AyI4k"
 
-<!-- Reports: Daily, Weekly, Monthly, Custom -->
-<div id="reports" class="content">
-<h2>Reports</h2>
-<div class="filters">
-<button onclick="viewDaily()">Daily</button>
-<button onclick="viewWeekly()">Weekly</button>
-<button onclick="viewMonthly()">Monthly</button>
-<br><br>
-<label>From: <input type="date" id="reportStart"></label>
-<label>To: <input type="date" id="reportEnd"></label>
-<label>Start Time: <input type="time" id="reportStartTime"></label>
-<label>End Time: <input type="time" id="reportEndTime"></label>
-<button onclick="generateReport()">Generate</button>
-<button onclick="resetReport()">Reset</button>
-</div>
-<table id="reportTable">
-<thead>
-<tr><th>ID</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th></tr>
-</thead>
-<tbody></tbody>
-</table>
-</div>
+const long utcOffsetInSeconds = 3600 * 8; // PH time
 
-<!-- Firebase SDK -->
-<script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-database-compat.js"></script>
+// ===================== GITHUB CONFIG =====================
+#define GITHUB_TOKEN "ghp_your_personal_access_token" // Replace with your token
+#define GITHUB_USER "your_github_username"
+#define GITHUB_REPO "rfid-attendance-dashboard"
+#define GITHUB_FILE_PATH "attendance.json"
 
-<script>
-// ---------------- Firebase Setup ----------------
-const firebaseConfig = {
-  databaseURL: "https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
-};
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
+// ===================== OBJECTS =====================
+MFRC522 rfid(SS_PIN, RST_PIN);
+LiquidCrystal_I2C lcd(LCD_ADDRESS, LCD_COLUMNS, LCD_ROWS);
 
-let allLogs = [];
+FirebaseData fbdo;
+FirebaseAuth auth;
+FirebaseConfig config;
 
-// ---------------- Fetch Logs ----------------
-function fetchLogs() {
-  db.ref("Attendance").once("value").then(snapshot => {
-    allLogs = [];
-    snapshot.forEach(child => {
-      const data = child.val();
-      allLogs.push({
-        id: child.key,
-        name: data.name || "New User",
-        date: data.date || "",
-        time: data.time || "",
-        status: data.status || ""
-      });
-    });
-    renderDashboard();
-    renderManage();
-    renderReport(allLogs);
-  }).catch(err => console.error(err));
-}
+WiFiUDP ntpUDP;
+NTPClient timeClient(ntpUDP, "pool.ntp.org", 0, 60000);
 
-// ---------------- Auto-refresh every 5 sec ----------------
-setInterval(fetchLogs, 5000);
-fetchLogs();
+WiFiClientSecure client;
 
-// ---------------- Tab Navigation ----------------
-function showTab(tabName){
-  document.querySelectorAll('.content').forEach(c=>c.style.display='none');
-  document.getElementById(tabName).style.display='block';
-  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
-  document.querySelector(`nav button[onclick="showTab('${tabName}')"]`).classList.add('active');
-}
-
-// ---------------- Render Functions ----------------
-function renderDashboard(){
-  const tbody = document.querySelector("#dashboardTable tbody");
-  tbody.innerHTML="";
-  allLogs.forEach(l=>{
-    tbody.innerHTML+=`<tr>
-      <td>${l.id}</td>
-      <td>${l.name}</td>
-      <td>${l.date}</td>
-      <td>${l.time}</td>
-      <td>${l.status}</td>
-    </tr>`;
-  });
-}
-
-function renderManage(){
-  const tbody = document.querySelector("#manageTable tbody");
-  tbody.innerHTML="";
-  allLogs.forEach(l=>{
-    tbody.innerHTML+=`<tr>
-      <td>${l.id}</td>
-      <td><input type="text" id="name-${l.id}" value="${l.name}"></td>
-      <td>${l.date}</td>
-      <td>${l.time}</td>
-      <td>
-        <select id="status-${l.id}">
-          <option value="Logged In" ${l.status==="Logged In"?"selected":""}>Logged In</option>
-          <option value="Logged Out" ${l.status==="Logged Out"?"selected":""}>Logged Out</option>
-        </select>
-      </td>
-      <td>
-        <button class="action" onclick="updateLog('${l.id}')">Update</button>
-        <button class="action" onclick="deleteLog('${l.id}')">Delete</button>
-      </td>
-    </tr>`;
-  });
-}
-
-function updateLog(id){
-  const name = document.getElementById(`name-${id}`).value;
-  const status = document.getElementById(`status-${id}`).value;
-  db.ref(`Attendance/${id}`).update({name, status});
-  alert("Log updated!");
-}
-
-function deleteLog(id){
-  if(confirm("Are you sure you want to delete this log?")){
-    db.ref(`Attendance/${id}`).remove();
-    alert("Log deleted!");
+// ===================== FUNCTIONS =====================
+String getUID() {
+  String uid = "";
+  for (byte i = 0; i < rfid.uid.size; i++) {
+    if (rfid.uid.uidByte[i] < 0x10) uid += "0";
+    uid += String(rfid.uid.uidByte[i], HEX);
   }
+  uid.toUpperCase();
+  return uid;
 }
 
-// ---------------- Reports ----------------
-function renderReport(data){
-  const tbody = document.querySelector("#reportTable tbody");
-  tbody.innerHTML="";
-  data.forEach(l=>{
-    tbody.innerHTML+=`<tr>
-      <td>${l.id}</td>
-      <td>${l.name}</td>
-      <td>${l.date}</td>
-      <td>${l.time}</td>
-      <td>${l.status}</td>
-    </tr>`;
-  });
+void showLCD(String l1, String l2, int delayMs=800){
+  lcd.clear();
+  lcd.setCursor(0,0); lcd.print(l1);
+  lcd.setCursor(0,1); lcd.print(l2);
+  delay(delayMs);
 }
 
-function getToday(){ return new Date().toISOString().split('T')[0]; }
+// ===================== GITHUB FUNCTION =====================
+void updateGitHub(String payload) {
+  HTTPClient http;
+  client.setInsecure(); // ignore SSL for simplicity
+  String url = "https://api.github.com/repos/" + String(GITHUB_USER) + "/" + String(GITHUB_REPO) + "/contents/" + String(GITHUB_FILE_PATH);
+  
+  // Get SHA of existing file (required for update)
+  http.begin(client, url);
+  http.addHeader("Authorization", "token " + String(GITHUB_TOKEN));
+  int code = http.GET();
+  String sha = "";
+  if(code == 200){
+    String body = http.getString();
+    int shaIndex = body.indexOf("\"sha\":\"");
+    if(shaIndex > 0){
+      sha = body.substring(shaIndex+7, body.indexOf("\"", shaIndex+7));
+    }
+  }
+  http.end();
 
-function getCurrentWeek(){
-  const today = new Date();
-  const first = today.getDate() - today.getDay() + 1;
-  const last = first + 6;
-  const monday = new Date(today.setDate(first));
-  const sunday = new Date(today.setDate(last));
-  return [monday.toISOString().split('T')[0], sunday.toISOString().split('T')[0]];
+  // Prepare JSON payload
+  String jsonPayload = "{";
+  jsonPayload += "\"message\": \"Update attendance log\",";
+  jsonPayload += "\"content\": \"" + base64::encode(payload) + "\"";
+  if(sha.length()>0) jsonPayload += ",\"sha\":\"" + sha + "\"";
+  jsonPayload += "}";
+
+  // PUT request to update file
+  http.begin(client, url);
+  http.addHeader("Authorization", "token " + String(GITHUB_TOKEN));
+  http.addHeader("Content-Type", "application/json");
+  int putCode = http.PUT(jsonPayload);
+  Serial.println("GitHub Update Response: " + String(putCode));
+  http.end();
 }
 
-function getCurrentMonth(){
-  const today = new Date();
-  const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-  const lastDay = new Date(today.getFullYear(), today.getMonth()+1, 0);
-  return [firstDay.toISOString().split('T')[0], lastDay.toISOString().split('T')[0]];
+// ===================== SETUP =====================
+void setup() {
+  Serial.begin(115200);
+  lcd.init();
+  lcd.backlight();
+  showLCD("ESP32 RFID", "Starting...");
+
+  SPI.begin();
+  rfid.PCD_Init();
+
+  // ----- WIFI -----
+  showLCD("Connecting WiFi","");
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  int retry = 0;
+  while(WiFi.status() != WL_CONNECTED && retry < 20){
+    delay(500);
+    Serial.print(".");
+    retry++;
+  }
+  if(WiFi.status() != WL_CONNECTED){
+    showLCD("WiFi Failed","Check Network");
+    while(true);
+  }
+  showLCD("WiFi Connected", WiFi.localIP().toString(),1000);
+
+  // ----- TIME -----
+  timeClient.begin();
+  timeClient.setTimeOffset(utcOffsetInSeconds);
+
+  // ----- FIREBASE -----
+  config.database_url = FIREBASE_DB_URL;
+  config.signer.tokens.legacy_token = DATABASE_SECRET;
+  Firebase.begin(&config, &auth);
+  Firebase.reconnectWiFi(true);
+
+  showLCD("SYSTEM READY","Scan RFID");
 }
 
-function viewDaily(){ renderReport(allLogs.filter(l=>l.date===getToday())); }
-function viewWeekly(){ const [s,e]=getCurrentWeek(); renderReport(allLogs.filter(l=>l.date>=s && l.date<=e)); }
-function viewMonthly(){ const [s,e]=getCurrentMonth(); renderReport(allLogs.filter(l=>l.date>=s && l.date<=e)); }
+// ===================== LOOP =====================
+void loop() {
+  if(!rfid.PICC_IsNewCardPresent()) return;
+  if(!rfid.PICC_ReadCardSerial()) return;
 
-function generateReport(){
-  const start = document.getElementById('reportStart').value;
-  const end = document.getElementById('reportEnd').value;
-  const startTime = document.getElementById('reportStartTime').value || '00:00';
-  const endTime = document.getElementById('reportEndTime').value || '23:59';
-  if(!start || !end){ alert("Select both start and end dates"); return; }
-  const filtered = allLogs.filter(l=>{
-    return l.date>=start && l.date<=end && l.time>=startTime && l.time<=endTime;
-  });
-  renderReport(filtered);
+  String uid = getUID();
+  Serial.println("UID: "+uid);
+  showLCD("Card Detected", uid);
+
+  // -------- USER NAME MAPPING --------
+  String name = "New User";
+  if(uid=="33AE73E2") name="Nielex Salutin";
+  else if(uid=="30C7E314") name="Mark John Basug";
+  else if(uid=="50340855") name="Francis Fuentes";
+  else if(uid=="536A1AE2") name="Dave Parcon";
+
+  // -------- GET CURRENT TIME --------
+  timeClient.update();
+  unsigned long epoch = timeClient.getEpochTime() + utcOffsetInSeconds;
+  struct tm *ptm = gmtime((time_t *)&epoch);
+  int year   = ptm->tm_year + 1900;
+  int month  = ptm->tm_mon + 1;
+  int day    = ptm->tm_mday;
+  int hour   = ptm->tm_hour;
+  int minute = ptm->tm_min;
+  int second = ptm->tm_sec;
+
+  String ampm = "AM";
+  if(hour >= 12){ ampm="PM"; if(hour>12) hour-=12;}
+  if(hour==0) hour=12;
+  char timeBuf[12];
+  sprintf(timeBuf,"%02d:%02d:%02d %s", hour, minute, second, ampm.c_str());
+  String timestamp12 = String(timeBuf);
+
+  char dateBuf[11];
+  sprintf(dateBuf,"%04d-%02d-%02d", year, month, day);
+  String dateStr = String(dateBuf);
+
+  // -------- CHECK LAST STATUS --------
+  String lastStatus = "Logged Out";
+  if(Firebase.RTDB.getString(&fbdo, "/Users/"+uid+"/last_status")){
+    lastStatus = fbdo.stringData();
+    if(lastStatus=="Logged In") lastStatus="Logged Out";
+    else lastStatus="Logged In";
+  }
+
+  // -------- UPDATE USER --------
+  FirebaseJson user;
+  user.set("name", name);
+  user.set("last_scan", timestamp12);
+  user.set("last_status", lastStatus);
+
+  if(!Firebase.RTDB.setJSON(&fbdo,"/Users/"+uid,&user)){
+    showLCD("REG ERROR", fbdo.errorReason());
+    Serial.println("REG ERROR: "+fbdo.errorReason());
+    return;
+  }
+
+  // -------- PUSH ATTENDANCE LOG --------
+  FirebaseJson log;
+  log.set("uid", uid);
+  log.set("name", name);
+  log.set("date", dateStr);
+  log.set("time", timestamp12);
+  log.set("status", lastStatus);
+
+  if(Firebase.RTDB.pushJSON(&fbdo,"/Attendance",&log)){
+    showLCD(lastStatus, name);
+    Serial.println("Attendance logged: "+lastStatus+" "+name);
+  } else {
+    showLCD("LOG ERROR", fbdo.errorReason());
+    Serial.println("Failed to log attendance: "+fbdo.errorReason());
+  }
+
+  // -------- UPDATE GITHUB --------
+  // Fetch all logs from Firebase, then push JSON to GitHub
+  FirebaseJson allLogsJson;
+  if(Firebase.RTDB.getJSON(&fbdo,"/Attendance")){
+    allLogsJson = fbdo.jsonObject();
+    String payload;
+    allLogsJson.toString(payload);
+    updateGitHub(payload);
+  }
+
+  rfid.PICC_HaltA();
+  rfid.PCD_StopCrypto1();
+  delay(1000);
+  showLCD("READY","Scan RFID",500);
 }
-
-function resetReport(){
-  document.getElementById('reportStart').value="";
-  document.getElementById('reportEnd').value="";
-  document.getElementById('reportStartTime').value="";
-  document.getElementById('reportEndTime').value="";
-  renderReport(allLogs);
-}
-</script>
-
-</body>
-</html>
