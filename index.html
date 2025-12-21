@@ -31,7 +31,7 @@ button.action { padding:5px 10px; margin:2px; cursor:pointer; }
 <button onclick="showTab('reports')">Reports</button>
 </nav>
 
-<!-- Dashboard -->
+<!-- Dashboard: Read-only Logs -->
 <div id="dashboard" class="content" style="display:block;">
 <h2>Dashboard</h2>
 <table id="dashboardTable">
@@ -42,7 +42,7 @@ button.action { padding:5px 10px; margin:2px; cursor:pointer; }
 </table>
 </div>
 
-<!-- Manage Logs -->
+<!-- Manage Logs: Edit/Delete -->
 <div id="manageLogs" class="content">
 <h2>Manage Logs</h2>
 <table id="manageTable">
@@ -81,7 +81,7 @@ button.action { padding:5px 10px; margin:2px; cursor:pointer; }
 <script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-database-compat.js"></script>
 
 <script>
-// -------- Firebase Configuration --------
+// ---------------- Firebase Setup ----------------
 const firebaseConfig = {
   databaseURL: "https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
 };
@@ -90,33 +90,28 @@ const db = firebase.database();
 
 let allLogs = [];
 
-// -------- Fetch Logs from Firebase --------
-function fetchLogs(){
-  db.ref("Attendance").once("value")
-    .then(snapshot => {
-      allLogs = [];
-      snapshot.forEach(child => {
-        const data = child.val();
-        allLogs.push({
-          id: child.key,
-          name: data.name || "New User",
-          date: data.date || new Date().toISOString().split('T')[0],
-          time: data.time || "",
-          status: data.status || ""
-        });
+// ---------------- Fetch Logs Real-time ----------------
+function fetchLogsRealtime() {
+  db.ref("Attendance").on("value", snapshot => {
+    allLogs = [];
+    snapshot.forEach(child => {
+      const data = child.val();
+      allLogs.push({
+        id: child.key,
+        name: data.name || "New User",
+        date: data.date || "",
+        time: data.time || "",
+        status: data.status || ""
       });
-      renderDashboard();
-      renderManage();
-      renderReport(allLogs);
-    })
-    .catch(err => console.error("Firebase fetch error:", err));
+    });
+    renderDashboard();
+    renderManage();
+    renderReport(allLogs);
+  });
 }
+fetchLogsRealtime();
 
-// -------- Auto-refresh every 5 seconds --------
-setInterval(fetchLogs, 5000);
-fetchLogs();
-
-// -------- Tab Navigation --------
+// ---------------- Tab Navigation ----------------
 function showTab(tabName){
   document.querySelectorAll('.content').forEach(c=>c.style.display='none');
   document.getElementById(tabName).style.display='block';
@@ -124,12 +119,12 @@ function showTab(tabName){
   document.querySelector(`nav button[onclick="showTab('${tabName}')"]`).classList.add('active');
 }
 
-// -------- Render Tables --------
+// ---------------- Render Functions ----------------
 function renderDashboard(){
   const tbody = document.querySelector("#dashboardTable tbody");
-  tbody.innerHTML = "";
+  tbody.innerHTML="";
   allLogs.forEach(l=>{
-    tbody.innerHTML += `<tr>
+    tbody.innerHTML+=`<tr>
       <td>${l.id}</td>
       <td>${l.name}</td>
       <td>${l.date}</td>
@@ -141,9 +136,9 @@ function renderDashboard(){
 
 function renderManage(){
   const tbody = document.querySelector("#manageTable tbody");
-  tbody.innerHTML = "";
+  tbody.innerHTML="";
   allLogs.forEach(l=>{
-    tbody.innerHTML += `<tr>
+    tbody.innerHTML+=`<tr>
       <td>${l.id}</td>
       <td><input type="text" id="name-${l.id}" value="${l.name}"></td>
       <td>${l.date}</td>
@@ -162,11 +157,10 @@ function renderManage(){
   });
 }
 
-// -------- Update / Delete --------
 function updateLog(id){
   const name = document.getElementById(`name-${id}`).value;
   const status = document.getElementById(`status-${id}`).value;
-  db.ref(`Attendance/${id}`).update({name,status});
+  db.ref(`Attendance/${id}`).update({name, status});
   alert("Log updated!");
 }
 
@@ -177,12 +171,12 @@ function deleteLog(id){
   }
 }
 
-// -------- Reports --------
+// ---------------- Reports ----------------
 function renderReport(data){
   const tbody = document.querySelector("#reportTable tbody");
-  tbody.innerHTML = "";
+  tbody.innerHTML="";
   data.forEach(l=>{
-    tbody.innerHTML += `<tr>
+    tbody.innerHTML+=`<tr>
       <td>${l.id}</td>
       <td>${l.name}</td>
       <td>${l.date}</td>
@@ -219,7 +213,7 @@ function generateReport(){
   const end = document.getElementById('reportEnd').value;
   const startTime = document.getElementById('reportStartTime').value || '00:00';
   const endTime = document.getElementById('reportEndTime').value || '23:59';
-  if(!start||!end){ alert("Select both start and end dates"); return; }
+  if(!start || !end){ alert("Select both start and end dates"); return; }
   const filtered = allLogs.filter(l=>{
     return l.date>=start && l.date<=end && l.time>=startTime && l.time<=endTime;
   });
