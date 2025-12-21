@@ -17,8 +17,11 @@ th, td { padding:8px; text-align:center; }
 th { background:#333; color:#fff; }
 button.action { padding:5px 10px; margin:2px; cursor:pointer; }
 .filters input, .filters button { margin:2px; padding:5px; }
+
+/* Highlight logged in/out */
+.logged-in { background-color: #d4edda; color: #155724; font-weight: bold; }
+.logged-out { background-color: #f8d7da; color: #721c24; font-weight: bold; }
 </style>
-<!-- Firebase -->
 <script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-database-compat.js"></script>
 </head>
@@ -121,12 +124,13 @@ function renderDashboard(){
   const tbody = document.querySelector("#dashboardTable tbody");
   tbody.innerHTML="";
   allLogs.forEach(l=>{
+    const statusClass = l.status==='Logged In'?'logged-in':'logged-out';
     tbody.innerHTML+=`<tr>
       <td>${l.id}</td>
       <td>${l.name}</td>
       <td>${l.date}</td>
       <td>${l.time}</td>
-      <td>${l.status}</td>
+      <td class="${statusClass}">${l.status}</td>
     </tr>`;
   });
 }
@@ -135,6 +139,7 @@ function renderManage(){
   const tbody = document.querySelector("#manageTable tbody");
   tbody.innerHTML="";
   allLogs.forEach(l=>{
+    const statusClass = l.status==='Logged In'?'logged-in':'logged-out';
     tbody.innerHTML+=`<tr>
       <td>${l.id}</td>
       <td><input type="text" id="name-${l.id}" value="${l.name}"></td>
@@ -158,12 +163,13 @@ function renderReport(data){
   const tbody = document.querySelector("#reportTable tbody");
   tbody.innerHTML="";
   data.forEach(l=>{
+    const statusClass = l.status==='Logged In'?'logged-in':'logged-out';
     tbody.innerHTML+=`<tr>
       <td>${l.id}</td>
       <td>${l.name}</td>
       <td>${l.date}</td>
       <td>${l.time}</td>
-      <td>${l.status}</td>
+      <td class="${statusClass}">${l.status}</td>
     </tr>`;
   });
 }
