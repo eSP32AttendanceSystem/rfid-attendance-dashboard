@@ -3,19 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RFID Dashboard - Debug Mode</title>
+    <title>RFID Dashboard - Fixed</title>
     <style>
         body { font-family: sans-serif; background:#f4f7f6; margin:0; padding:20px; }
         header { background:#2c3e50; color:#fff; text-align:center; padding:10px; margin-bottom: 20px; }
         .container { max-width: 900px; margin: auto; }
-        table { width:100%; border-collapse: collapse; background: #fff; margin-bottom: 20px; }
+        table { width:100%; border-collapse: collapse; background: #fff; margin-bottom: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
         th, td { border:1px solid #ddd; padding:12px; text-align:center; }
         th { background:#34495e; color:#fff; }
-        
-        /* Debug Console Styling */
-        #debug-box { background: #222; color: #0f0; padding: 15px; font-family: monospace; height: 150px; overflow-y: scroll; border-radius: 5px; font-size: 12px; }
+        #debug-box { background: #222; color: #0f0; padding: 15px; font-family: monospace; height: 120px; overflow-y: auto; border-radius: 5px; font-size: 12px; }
         .debug-err { color: #ff5555; }
-        .debug-ok { color: #55ff55; }
     </style>
 </head>
 <body>
@@ -33,77 +30,69 @@
             </tr>
         </thead>
         <tbody>
-            <tr><td colspan="4">Waiting for Firebase...</td></tr>
+            <tr><td colspan="4">Loading system...</td></tr>
         </tbody>
     </table>
 
     <h3>System Debug Console:</h3>
-    <div id="debug-box">Initializing system...<br></div>
+    <div id="debug-box">Starting...<br></div>
 </div>
 
-<script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.6.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 
 <script>
     const debugBox = document.getElementById('debug-box');
     function log(msg, isError = false) {
-        const span = isError ? `<span class="debug-err">[ERROR] ${msg}</span>` : `<span class="debug-ok">[OK] ${msg}</span>`;
-        debugBox.innerHTML += span + "<br>";
+        debugBox.innerHTML += `<span class="${isError ? 'debug-err' : ''}">${isError ? '[ERROR] ' : '[OK] '}${msg}</span><br>`;
         debugBox.scrollTop = debugBox.scrollHeight;
     }
 
-    // 1. Check Config
-    const firebaseConfig = {
-        databaseURL: "https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
-    };
+    // Function to initialize everything once Firebase is loaded
+    function startDashboard() {
+        if (typeof firebase === 'undefined') {
+            log("Firebase library not detected yet. Retrying in 1s...", true);
+            setTimeout(startDashboard, 1000);
+            return;
+        }
 
-    try {
-        firebase.initializeApp(firebaseConfig);
-        log("Firebase Initialized.");
-        const db = firebase.database();
-        const tbody = document.querySelector("#attendanceTable tbody");
+        const firebaseConfig = {
+            databaseURL: "https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
+        };
 
-        // 2. Test Connection
-        const connectedRef = db.ref(".info/connected");
-        connectedRef.on("value", (snap) => {
-            if (snap.val() === true) {
-                log("Website is CONNECTED to Firebase servers.");
-            } else {
-                log("Website is DISCONNECTED from Firebase.", true);
-            }
-        });
-
-        // 3. Listen for Data
-        db.ref("Attendance").on("value", (snapshot) => {
-            log("Database updated. Checking for records...");
-            tbody.innerHTML = "";
+        try {
+            firebase.initializeApp(firebaseConfig);
+            log("Firebase connected successfully.");
             
-            if (snapshot.exists()) {
-                let count = 0;
-                snapshot.forEach((child) => {
-                    const data = child.val();
-                    const row = `<tr>
-                        <td>${data.uid || "N/A"}</td>
-                        <td>${data.name || "Unknown"}</td>
-                        <td>${data.time || "---"}</td>
-                        <td>${data.status || "---"}</td>
-                    </tr>`;
-                    tbody.insertAdjacentHTML('afterbegin', row);
-                    count++;
-                });
-                log(`Successfully loaded ${count} records.`);
-            } else {
-                log("The 'Attendance' node is EMPTY in Firebase. Scan a card with your ESP32!", true);
-                tbody.innerHTML = "<tr><td colspan='4'>No records found in database.</td></tr>";
-            }
-        }, (error) => {
-            log("Permission Denied! Check your Firebase Rules.", true);
-            console.error(error);
-        });
+            const db = firebase.database();
+            const tbody = document.querySelector("#attendanceTable tbody");
 
-    } catch (e) {
-        log("Critical Script Error: " + e.message, true);
+            db.ref("Attendance").on("value", (snapshot) => {
+                tbody.innerHTML = "";
+                if (snapshot.exists()) {
+                    snapshot.forEach((child) => {
+                        const data = child.val();
+                        const row = `<tr>
+                            <td>${data.uid || "N/A"}</td>
+                            <td>${data.name || "Unknown"}</td>
+                            <td>${data.time || "---"}</td>
+                            <td style="font-weight:bold; color:${data.status === 'Logged In' ? 'green' : 'orange'}">${data.status || "---"}</td>
+                        </tr>`;
+                        tbody.insertAdjacentHTML('afterbegin', row);
+                    });
+                    log("Data updated.");
+                } else {
+                    log("Database is empty. Scan a card!", true);
+                    tbody.innerHTML = "<tr><td colspan='4'>No records found.</td></tr>";
+                }
+            });
+        } catch (e) {
+            log("Error: " + e.message, true);
+        }
     }
+
+    // Run start function
+    window.onload = startDashboard;
 </script>
 
 </body>
