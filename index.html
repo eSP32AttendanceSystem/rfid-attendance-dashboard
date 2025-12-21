@@ -13,7 +13,7 @@ nav button.active { background:#008cba; }
 .content { display:none; padding:20px; }
 table { width:100%; border-collapse: collapse; margin-top:10px; }
 table, th, td { border:1px solid #ddd; }
-th, td { padding:8px; text-align:center; } 
+th, td { padding:8px; text-align:center; }
 th { background:#333; color:#fff; }
 button.action { padding:5px 10px; margin:2px; cursor:pointer; }
 .filters input, .filters button { margin:2px; padding:5px; }
@@ -31,29 +31,29 @@ button.action { padding:5px 10px; margin:2px; cursor:pointer; }
 <button onclick="showTab('reports')">Reports</button>
 </nav>
 
-<!-- Dashboard -->
+<!-- Dashboard: Read-only Logs -->
 <div id="dashboard" class="content" style="display:block;">
 <h2>Dashboard</h2>
 <table id="dashboardTable">
 <thead>
-<tr><th>No.</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th></tr>
+<tr><th>ID</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th></tr>
 </thead>
 <tbody></tbody>
 </table>
 </div>
 
-<!-- Manage Logs -->
+<!-- Manage Logs: Edit/Delete -->
 <div id="manageLogs" class="content">
 <h2>Manage Logs</h2>
 <table id="manageTable">
 <thead>
-<tr><th>No.</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th><th>Actions</th></tr>
+<tr><th>ID</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th><th>Actions</th></tr>
 </thead>
 <tbody></tbody>
 </table>
 </div>
 
-<!-- Reports -->
+<!-- Reports: Daily, Weekly, Monthly, Custom -->
 <div id="reports" class="content">
 <h2>Reports</h2>
 <div class="filters">
@@ -70,7 +70,7 @@ button.action { padding:5px 10px; margin:2px; cursor:pointer; }
 </div>
 <table id="reportTable">
 <thead>
-<tr><th>No.</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th></tr>
+<tr><th>ID</th><th>Name</th><th>Date</th><th>Time</th><th>Status</th></tr>
 </thead>
 <tbody></tbody>
 </table>
@@ -90,28 +90,31 @@ const db = firebase.database();
 
 let allLogs = [];
 
-// ---------------- Fetch Logs in Real-time ----------------
-function fetchLogsRealtime() {
-  db.ref("Attendance").on("value", snapshot => {
-    allLogs = [];
-    let counter = 1;
-    snapshot.forEach(child => {
-      const data = child.val();
-      allLogs.push({
-        id: counter++, // sequential number for dashboard
-        key: child.key,
-        name: data.name || "New User",
-        date: data.date || "",
-        time: data.time || "",
-        status: data.status || ""
+// ---------------- Fetch Logs ----------------
+function fetchLogs() {
+  db.ref("Attendance").once("value")
+    .then(snapshot => {
+      allLogs = [];
+      snapshot.forEach(child => {
+        const data = child.val();
+        allLogs.push({
+          id: child.key,
+          name: data.name || "New User",
+          date: data.date || "",
+          time: data.time || "",
+          status: data.status || ""
+        });
       });
-    });
-    renderDashboard();
-    renderManage();
-    renderReport(allLogs);
-  });
+      renderDashboard();
+      renderManage();
+      renderReport(allLogs);
+    })
+    .catch(err => console.error("Firebase fetch error:", err));
 }
-fetchLogsRealtime();
+
+// Auto-refresh every 5 seconds
+setInterval(fetchLogs, 5000);
+fetchLogs();
 
 // ---------------- Tab Navigation ----------------
 function showTab(tabName){
@@ -124,9 +127,9 @@ function showTab(tabName){
 // ---------------- Render Functions ----------------
 function renderDashboard(){
   const tbody = document.querySelector("#dashboardTable tbody");
-  tbody.innerHTML="";
+  tbody.innerHTML = "";
   allLogs.forEach(l=>{
-    tbody.innerHTML+=`<tr>
+    tbody.innerHTML += `<tr>
       <td>${l.id}</td>
       <td>${l.name}</td>
       <td>${l.date}</td>
@@ -138,37 +141,37 @@ function renderDashboard(){
 
 function renderManage(){
   const tbody = document.querySelector("#manageTable tbody");
-  tbody.innerHTML="";
+  tbody.innerHTML = "";
   allLogs.forEach(l=>{
-    tbody.innerHTML+=`<tr>
+    tbody.innerHTML += `<tr>
       <td>${l.id}</td>
-      <td><input type="text" id="name-${l.key}" value="${l.name}"></td>
+      <td><input type="text" id="name-${l.id}" value="${l.name}"></td>
       <td>${l.date}</td>
       <td>${l.time}</td>
       <td>
-        <select id="status-${l.key}">
+        <select id="status-${l.id}">
           <option value="Logged In" ${l.status==="Logged In"?"selected":""}>Logged In</option>
           <option value="Logged Out" ${l.status==="Logged Out"?"selected":""}>Logged Out</option>
         </select>
       </td>
       <td>
-        <button class="action" onclick="updateLog('${l.key}')">Update</button>
-        <button class="action" onclick="deleteLog('${l.key}')">Delete</button>
+        <button class="action" onclick="updateLog('${l.id}')">Update</button>
+        <button class="action" onclick="deleteLog('${l.id}')">Delete</button>
       </td>
     </tr>`;
   });
 }
 
-function updateLog(key){
-  const name = document.getElementById(`name-${key}`).value;
-  const status = document.getElementById(`status-${key}`).value;
-  db.ref(`Attendance/${key}`).update({name, status});
+function updateLog(id){
+  const name = document.getElementById(`name-${id}`).value;
+  const status = document.getElementById(`status-${id}`).value;
+  db.ref(`Attendance/${id}`).update({name, status});
   alert("Log updated!");
 }
 
-function deleteLog(key){
+function deleteLog(id){
   if(confirm("Are you sure you want to delete this log?")){
-    db.ref(`Attendance/${key}`).remove();
+    db.ref(`Attendance/${id}`).remove();
     alert("Log deleted!");
   }
 }
@@ -176,10 +179,10 @@ function deleteLog(key){
 // ---------------- Reports ----------------
 function renderReport(data){
   const tbody = document.querySelector("#reportTable tbody");
-  tbody.innerHTML="";
-  data.forEach((l, index)=>{
-    tbody.innerHTML+=`<tr>
-      <td>${index+1}</td>
+  tbody.innerHTML = "";
+  data.forEach(l=>{
+    tbody.innerHTML += `<tr>
+      <td>${l.id}</td>
       <td>${l.name}</td>
       <td>${l.date}</td>
       <td>${l.time}</td>
