@@ -14,7 +14,7 @@
   th, td { padding: 0.5rem; border: 1px solid #ccc; text-align: center; }
   th { background: #4CAF50; color: white; }
   .hidden { display: none; }
-  input[type="date"] { padding: 0.3rem; }
+  input[type="date"], input[type="week"], input[type="month"] { padding: 0.3rem; }
 </style>
 
 <!-- Firebase -->
@@ -43,9 +43,11 @@
 </section>
 
 <section id="reports-section" class="hidden">
-  <label for="report-date">Select Date:</label>
-  <input type="date" id="report-date">
-  <button onclick="filterReport()">Show Logs</button>
+  <div>
+    <label>Daily: </label><input type="date" id="report-date"><button onclick="filterReport('daily')">Show</button>
+    <label>Weekly: </label><input type="week" id="report-week"><button onclick="filterReport('weekly')">Show</button>
+    <label>Monthly: </label><input type="month" id="report-month"><button onclick="filterReport('monthly')">Show</button>
+  </div>
   <div id="report"></div>
 </section>
 
@@ -61,15 +63,22 @@
 
   // -------------------- Fetch Logs --------------------
   function fetchLogs() {
-    db.ref("Attendance").on("value", snapshot => {
+    db.ref("Attendance").once("value").then(snapshot => {
       allLogs = [];
       snapshot.forEach(child => {
         const data = child.val();
+        // If your timestamp is HH:MM:SS or "YYYY-MM-DD HH:MM:SS", split appropriately
+        let date = '', time = '';
+        if(data.timestamp){
+          const parts = data.timestamp.split(' ');
+          date = parts[0];
+          time = parts[1] || '';
+        }
         allLogs.push({
           id: child.key,
           name: data.name,
-          date: data.timestamp ? data.timestamp.split(' ')[0] : '',
-          time: data.timestamp ? data.timestamp.split(' ')[1] : '',
+          date: date,
+          time: time,
           status: data.status
         });
       });
@@ -79,6 +88,8 @@
     });
   }
 
+  // Auto-refresh every 5 seconds
+  setInterval(fetchLogs, 5000);
   fetchLogs();
 
   // -------------------- Sections --------------------
@@ -166,11 +177,32 @@
     container.innerHTML = html;
   }
 
-  function filterReport() {
-    const selectedDate = document.getElementById('report-date').value;
-    const filteredLogs = allLogs.filter(log => log.date === selectedDate);
+  function filterReport(type) {
+    let filteredLogs = [];
+    if(type === 'daily'){
+      const selectedDate = document.getElementById('report-date').value;
+      filteredLogs = allLogs.filter(log => log.date === selectedDate);
+    } else if(type === 'weekly'){
+      const week = document.getElementById('report-week').value; // format YYYY-W## 
+      filteredLogs = allLogs.filter(log => {
+        const logWeek = getWeek(log.date);
+        return logWeek === week;
+      });
+    } else if(type === 'monthly'){
+      const month = document.getElementById('report-month').value; // format YYYY-MM
+      filteredLogs = allLogs.filter(log => log.date.startsWith(month));
+    }
     renderReport(filteredLogs);
   }
+
+  function getWeek(dateString) {
+    const date = new Date(dateString);
+    const firstDayOfYear = new Date(date.getFullYear(),0,1);
+    const pastDaysOfYear = (date - firstDayOfYear) / 86400000;
+    const weekNumber = Math.ceil((pastDaysOfYear + firstDayOfYear.getDay() + 1) / 7);
+    return `${date.getFullYear()}-W${weekNumber.toString().padStart(2,'0')}`;
+  }
+
 </script>
 
 </body>
