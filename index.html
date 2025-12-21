@@ -2,98 +2,66 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RFID Dashboard - Fixed</title>
+    <title>RFID Attendance Dashboard</title>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
     <style>
-        body { font-family: sans-serif; background:#f4f7f6; margin:0; padding:20px; }
-        header { background:#2c3e50; color:#fff; text-align:center; padding:10px; margin-bottom: 20px; }
-        .container { max-width: 900px; margin: auto; }
-        table { width:100%; border-collapse: collapse; background: #fff; margin-bottom: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
-        th, td { border:1px solid #ddd; padding:12px; text-align:center; }
-        th { background:#34495e; color:#fff; }
-        #debug-box { background: #222; color: #0f0; padding: 15px; font-family: monospace; height: 120px; overflow-y: auto; border-radius: 5px; font-size: 12px; }
-        .debug-err { color: #ff5555; }
+        body { font-family: sans-serif; padding: 20px; background: #f4f7f6; }
+        header { background: #2c3e50; color: white; text-align: center; padding: 10px; border-radius: 5px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; background: white; }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: center; }
+        th { background: #34495e; color: white; }
+        .status-in { color: green; font-weight: bold; }
+        .status-out { color: orange; font-weight: bold; }
     </style>
 </head>
 <body>
-
-<header><h1>RFID Attendance Dashboard</h1></header>
-
-<div class="container">
+    <header><h1>RFID Attendance Dashboard</h1></header>
     <table id="attendanceTable">
         <thead>
             <tr>
-                <th>RFID Tag ID</th>
-                <th>Name</th>
-                <th>Time</th>
-                <th>Status</th>
+                <th>RFID TAG ID</th>
+                <th>NAME</th>
+                <th>TIME</th>
+                <th>STATUS</th>
             </tr>
         </thead>
         <tbody>
-            <tr><td colspan="4">Loading system...</td></tr>
+            <tr><td colspan="4">Waiting for data...</td></tr>
         </tbody>
     </table>
 
-    <h3>System Debug Console:</h3>
-    <div id="debug-box">Starting...<br></div>
-</div>
-
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-
-<script>
-    const debugBox = document.getElementById('debug-box');
-    function log(msg, isError = false) {
-        debugBox.innerHTML += `<span class="${isError ? 'debug-err' : ''}">${isError ? '[ERROR] ' : '[OK] '}${msg}</span><br>`;
-        debugBox.scrollTop = debugBox.scrollHeight;
-    }
-
-    // Function to initialize everything once Firebase is loaded
-    function startDashboard() {
-        if (typeof firebase === 'undefined') {
-            log("Firebase library not detected yet. Retrying in 1s...", true);
-            setTimeout(startDashboard, 1000);
-            return;
-        }
-
-        const firebaseConfig = {
-            databaseURL: "https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
-        };
-
-        try {
+    <script>
+        // Initialize once window loads to avoid "firebase is not defined"
+        window.onload = function() {
+            const firebaseConfig = {
+                databaseURL: "https://esp32-attendance-system-18c98-default-rtdb.asia-southeast1.firebasedatabase.app"
+            };
             firebase.initializeApp(firebaseConfig);
-            log("Firebase connected successfully.");
-            
             const db = firebase.database();
             const tbody = document.querySelector("#attendanceTable tbody");
 
+            // Real-time listener
             db.ref("Attendance").on("value", (snapshot) => {
-                tbody.innerHTML = "";
+                tbody.innerHTML = ""; 
                 if (snapshot.exists()) {
+                    let rows = [];
                     snapshot.forEach((child) => {
                         const data = child.val();
-                        const row = `<tr>
-                            <td>${data.uid || "N/A"}</td>
+                        const statusClass = data.status === "Logged In" ? "status-in" : "status-out";
+                        rows.push(`<tr>
+                            <td>${data.uid || "---"}</td>
                             <td>${data.name || "Unknown"}</td>
                             <td>${data.time || "---"}</td>
-                            <td style="font-weight:bold; color:${data.status === 'Logged In' ? 'green' : 'orange'}">${data.status || "---"}</td>
-                        </tr>`;
-                        tbody.insertAdjacentHTML('afterbegin', row);
+                            <td class="${statusClass}">${data.status || "---"}</td>
+                        </tr>`);
                     });
-                    log("Data updated.");
+                    tbody.innerHTML = rows.reverse().join(""); // Newest on top
                 } else {
-                    log("Database is empty. Scan a card!", true);
-                    tbody.innerHTML = "<tr><td colspan='4'>No records found.</td></tr>";
+                    tbody.innerHTML = "<tr><td colspan='4'>No records found. Scan a card!</td></tr>";
                 }
             });
-        } catch (e) {
-            log("Error: " + e.message, true);
-        }
-    }
-
-    // Run start function
-    window.onload = startDashboard;
-</script>
-
+        };
+    </script>
 </body>
 </html>
